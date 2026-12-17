@@ -172,7 +172,9 @@ func (c *Corpus) Import(ctx context.Context, path string) error {
 			if err != nil {
 				errs[i] = fmt.Errorf("%s: %w", name, err)
 			}
-			debug.Printf("import", "imported %s", name)
+			for _, d := range parts[i].Documents {
+				debug.Printf("import", "imported %s: document %s with %d chapters", name, d.ID, len(d.Chapters))
+			}
 			return nil
 		})
 	}
