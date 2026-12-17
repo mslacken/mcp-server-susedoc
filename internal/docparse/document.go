@@ -56,7 +56,11 @@ type Chapter struct {
 	LinesKey string `json:"-" yaml:"-"` // key of the source lines, see Corpus.AddLines
 	Start    uint   `json:"-" yaml:"-"` // first line of the chapter in the source lines, 1-based
 	End      uint   `json:"-" yaml:"-"` // last line of the chapter in the source lines
-	Prose    string `json:"-" yaml:"-"` // text outside of code blocks, used for glossary matching and search
+	Prose    string `json:"-" yaml:"-"` // text outside of code blocks, used for glossary matching; cleared by Corpus.Finish
+
+	text      textRef  // where the chapter's markdown is kept, see Corpus.Text
+	terms     []string // glossary terms the prose mentions, set by Corpus.Finish
+	termsDone bool     // terms is set
 
 	// Extra carries format specific chapter data, set by the parser that
 	// produced the chapter. It is not part of the MCP surface and is not
