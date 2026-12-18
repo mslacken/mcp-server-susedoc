@@ -53,7 +53,7 @@ type Chapter struct {
 	Sections []Section `json:"sections,omitempty" yaml:"sections,omitempty"` // headings below the chapter
 	Xrefs    []string  `json:"xrefs,omitempty" yaml:"xrefs,omitempty"`       // linkends of the cross references, see Corpus.XrefTargets
 
-	LinesKey string `json:"-" yaml:"-"` // key of the source lines, see Corpus.AddLines
+	LinesKey string `json:"-" yaml:"-"` // key of the source lines, see Corpus.Add
 	Start    uint   `json:"-" yaml:"-"` // first line of the chapter in the source lines, 1-based
 	End      uint   `json:"-" yaml:"-"` // last line of the chapter in the source lines
 	Prose    string `json:"-" yaml:"-"` // text outside of code blocks, used for glossary matching; cleared by Corpus.Finish

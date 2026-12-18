@@ -26,7 +26,6 @@ type Corpus struct {
 	Documents []Document               `json:"documents" yaml:"documents"`
 	Glossary  map[string]GlossaryEntry `json:"glossary" yaml:"glossary"` // key: lower case term
 
-	lines     map[string][]string  // source -> lines not yet moved to texts, see Chapter.LinesKey
 	texts     *textStore           // the markdown of the chapters parsed from sources, see Text
 	termDocs  map[string][]string  // glossary term -> ids of documents that use it
 	ids       map[string]int       // document ids handed out, see AddDocument
@@ -82,7 +81,7 @@ type xrefLoc struct {
 type Part struct {
 	Documents []Document
 	Glossary  []GlossaryEntry
-	Lines     map[string][]string // see Corpus.AddLines
+	Lines     map[string][]string // source lines the chapters refer to, see Corpus.Add
 }
 
 // Merge appends the documents, glossary and lines of q to p.
@@ -95,12 +94,12 @@ func (p *Part) Merge(q Part) {
 	maps.Copy(p.Lines, q.Lines)
 }
 
-// NewCorpus returns an empty corpus for a parser to fill with AddLines,
-// AddDocument and AddGlossary. Finish must be called once it is complete.
+// NewCorpus returns an empty corpus for a parser to fill. Finish must be
+// called once it is complete.
 func NewCorpus() *Corpus {
 	return &Corpus{
 		Documents: []Document{}, Glossary: map[string]GlossaryEntry{},
-		lines: map[string][]string{}, texts: &textStore{}, ids: map[string]int{},
+		texts: &textStore{}, ids: map[string]int{},
 	}
 }
 
@@ -115,45 +114,32 @@ func (c *Corpus) Close() error {
 // them and are not kept, so the documents of p must not refer to lines of
 // another part, and p.Lines can be dropped by the caller.
 func (c *Corpus) Add(p Part) {
-	for k, lines := range p.Lines {
-		c.AddLines(k, lines)
-	}
 	for _, doc := range p.Documents {
-		c.AddDocument(doc)
+		c.AddDocument(doc, p.Lines)
 	}
 	c.AddGlossary(p.Glossary)
-	for k := range p.Lines {
-		delete(c.lines, k)
-	}
-}
-
-// AddLines stores the lines of a source; chapters refer to them by their
-// LinesKey and their Start and End line. They are kept until Finish, or until
-// the end of Add.
-func (c *Corpus) AddLines(key string, lines []string) {
-	c.lines[key] = lines
 }
 
 // AddDocument appends doc, with a numeric suffix added to its id if the id is
-// already taken. The text of its chapters whose lines were added is moved to
-// the text store.
-func (c *Corpus) AddDocument(doc Document) {
+// already taken. The text of its chapters whose LinesKey is in lines is moved
+// to the text store.
+func (c *Corpus) AddDocument(doc Document, lines map[string][]string) {
 	doc.ID = UniqueID(c.ids, doc.ID)
 	doc.Chapters = slices.Clone(doc.Chapters) // the chapters get their text set
 	for i := range doc.Chapters {
-		c.storeText(&doc.Chapters[i])
+		c.storeText(&doc.Chapters[i], lines)
 	}
 	c.Documents = append(c.Documents, doc)
 }
 
 // storeText moves the text of ch from its source lines to the text store, if
-// it is not stored yet and its lines were added.
-func (c *Corpus) storeText(ch *Chapter) {
+// it is not stored yet and its lines are in lines.
+func (c *Corpus) storeText(ch *Chapter, lines map[string][]string) {
 	if ch.text.set {
 		return
 	}
-	if _, ok := c.lines[ch.LinesKey]; ok {
-		ch.text = c.texts.memRef(c.linesText(ch))
+	if src, ok := lines[ch.LinesKey]; ok {
+		ch.text = c.texts.memRef(linesText(src, ch.Start, ch.End))
 	}
 }
 
@@ -176,9 +162,9 @@ func (c *Corpus) term(term string) *GlossaryEntry {
 	return &e
 }
 
-// Finish moves the text of the chapters to the text store, matches the
-// glossary against the prose of every chapter and drops the prose, and builds
-// the search index and the index of commands used by FindCommand.
+// Finish matches the glossary against the prose of every chapter and drops the
+// prose, and builds the search index and the index of commands used by
+// FindCommand.
 //
 // The glossary is matched against a chapter only once: Finish can be called
 // again after adding more documents, but glossary entries added in between are
@@ -197,12 +183,6 @@ func (c *Corpus) FinishContext(ctx context.Context) error {
 		c.Glossary[term] = e
 	}
 	c.keys = c.sortedGlossary()
-	for d := range c.Documents {
-		for i := range c.Documents[d].Chapters {
-			c.storeText(&c.Documents[d].Chapters[i])
-		}
-	}
-	c.lines = map[string][]string{}
 	c.total = 0
 	c.chapters = nil
 	c.index = map[string]wordIndex{}
@@ -530,22 +510,23 @@ func (d *Document) Chapter(id string) *Chapter {
 }
 
 // Text returns the markdown of the chapter, read from where its text is kept.
+// It is "" for a chapter whose text is not stored.
 func (c *Corpus) Text(ch *Chapter) string {
 	if ch.text.set {
 		return c.texts.get(ch.text)
 	}
-	return c.linesText(ch)
+	return ""
 }
 
-// linesText returns the markdown of the chapter from its source lines, if
-// they were added and not yet moved to the text store.
-func (c *Corpus) linesText(ch *Chapter) string {
-	lines := c.lines[ch.LinesKey]
-	start, end := int(ch.Start)-1, min(int(ch.End), len(lines))
-	if start < 0 || start >= end {
+// linesText joins the source lines src from the start to the end line, both
+// 1-based with end used as the exclusive Go slice bound; see Chapter.Start and
+// Chapter.End.
+func linesText(src []string, start, end uint) string {
+	s, e := int(start)-1, min(int(end), len(src))
+	if s < 0 || s >= e {
 		return ""
 	}
-	return strings.Join(lines[start:end], "\n")
+	return strings.Join(src[s:e], "\n")
 }
 
 // Matches reports whether the document applies to product and version. An empty

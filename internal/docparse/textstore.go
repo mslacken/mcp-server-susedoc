@@ -28,8 +28,7 @@ type textStore struct {
 // mem only tells get where a stored text is kept, in textStore.mem or in a
 // dump file:
 //
-//   - the zero value: the text is not stored, the chapter's markdown is read
-//     from its source lines, see Corpus.Text and Corpus.linesText;
+//   - the zero value: the text is not stored and reads as "", see Corpus.Text;
 //   - mem: the text is kept in textStore.mem at index;
 //   - a dump file: the text is kept in file at index.
 type textRef struct {
